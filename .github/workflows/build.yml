@@ -14,6 +14,8 @@ jobs:
     name: Build Glint (Xcode 27)
     runs-on: xcode-27
     timeout-minutes: 60
+    permissions:
+      contents: write   # publishes the .ipa and the AltStore source as GitHub Releases
 
     steps:
       - name: Check out
@@ -101,6 +103,42 @@ jobs:
           name: Glint-${{ env.GLINT_VERSION }}-build${{ env.GLINT_BUILD }}-ipa
           path: Glint.ipa
           if-no-files-found: error
+
+      # AltStore: every build pushed to the default branch becomes a release (tag v<version>-<build>)
+      # with Glint.ipa, and the fixed "altstore" release carries source.json, so the source link
+      # https://github.com/<owner>/<repo>/releases/download/altstore/source.json never changes.
+      - name: Publish release + AltStore source
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO="${{ github.repository }}"
+          TAG="v${GLINT_VERSION}-${GLINT_BUILD}"
+          NOTES="$(git log -1 --format=%s | sed 's/ \[screenshots\]//')"
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" Glint.ipa -R "$REPO" --clobber
+          else
+            gh release create "$TAG" Glint.ipa -R "$REPO" --target "$GITHUB_SHA" \
+              --title "Glint $GLINT_VERSION ($GLINT_BUILD)" --notes "$NOTES"
+          fi
+          APP="build/Build/Products/Release-iphoneos/Glint.app"
+          plutil -convert json -o info.json "$APP/Info.plist"
+          PREV=""
+          if gh release download altstore -R "$REPO" -p source.json -O previous.json --clobber 2>/dev/null; then PREV=previous.json; fi
+          ICON="https://raw.githubusercontent.com/$REPO/$GITHUB_SHA/Glint/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+          python3 scripts/altstore_source.py info.json "$(stat -f%z Glint.ipa)" "$GLINT_VERSION" "$GLINT_BUILD" \
+            "https://github.com/$REPO/releases/download/$TAG/Glint.ipa" "$ICON" "$NOTES" "$PREV" source.json
+          if ! gh release view altstore -R "$REPO" >/dev/null 2>&1; then
+            gh release create altstore -R "$REPO" --target "$GITHUB_SHA" --title "AltStore source" \
+              --notes "Add this source in AltStore: https://github.com/$REPO/releases/download/altstore/source.json" --latest=false
+          fi
+          gh release upload altstore source.json -R "$REPO" --clobber
+          # Keep the newest 10 version releases.
+          gh release list -R "$REPO" --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("v"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
+            while read -r old; do gh release delete "$old" -R "$REPO" --yes --cleanup-tag || true; done
+          echo "AltStore source: https://github.com/$REPO/releases/download/altstore/source.json"
 
       - name: Upload build log
         if: always()
