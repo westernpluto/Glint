@@ -95,7 +95,7 @@ final class JSChallengeSolver: @unchecked Sendable {
     private static func preprocessedFile(_ id: String) -> URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("player-js", isDirectory: true)
-            .appendingPathComponent("\(id).preprocessed.js")
+            .appendingPathComponent("\(id).preprocessed.v2.js")   // v2: solver with the prototype-helper fix
     }
 
     /// Loads the player script and does the first (slow) solve ahead of time.

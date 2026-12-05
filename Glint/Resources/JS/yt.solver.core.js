@@ -175,7 +175,7 @@ var jsc = (function (meriyah, astring) {
     );
   }
   const setupNodes = meriyah.parse(
-    `\nif (typeof globalThis.XMLHttpRequest === "undefined") {\n    globalThis.XMLHttpRequest = { prototype: {} };\n}\nif (typeof URL === "undefined") {\n    globalThis.location = {\n        hash: "",\n        host: "www.youtube.com",\n        hostname: "www.youtube.com",\n        href: "https://www.youtube.com/watch?v=yt-dlp-wins",\n        origin: "https://www.youtube.com",\n        password: "",\n        pathname: "/watch",\n        port: "",\n        protocol: "https:",\n        search: "?v=yt-dlp-wins",\n        username: "",\n    };\n} else {\n    globalThis.location = new URL("https://www.youtube.com/watch?v=yt-dlp-wins");\n}\nif (typeof globalThis.document === "undefined") {\n    globalThis.document = Object.create(null);\n}\nif (typeof globalThis.navigator === "undefined") {\n    globalThis.navigator = Object.create(null);\n}\nif (typeof globalThis.self === "undefined") {\n    globalThis.self = globalThis;\n}\nif (typeof globalThis.window === "undefined") {\n    globalThis.window = globalThis;\n}\n`,
+    `\nif (typeof globalThis.XMLHttpRequest === "undefined") {\n    globalThis.XMLHttpRequest = { prototype: {} };\n}\nif (typeof URL === "undefined") {\n    globalThis.location = {\n        hash: "",\n        host: "www.youtube.com",\n        hostname: "www.youtube.com",\n        href: "https://www.youtube.com/watch?v=yt-dlp-wins",\n        origin: "https://www.youtube.com",\n        password: "",\n        pathname: "/watch",\n        port: "",\n        protocol: "https:",\n        search: "?v=yt-dlp-wins",\n        username: "",\n    };\n} else {\n    globalThis.location = new URL("https://www.youtube.com/watch?v=yt-dlp-wins");\n}\nif (typeof globalThis.document === "undefined") {\n    globalThis.document = Object.create(null);\n}\nif (typeof globalThis.navigator === "undefined") {\n    globalThis.navigator = Object.create(null);\n}\nif (typeof globalThis.self === "undefined") {\n    globalThis.self = globalThis;\n}\nif (typeof globalThis.window === "undefined") {\n    globalThis.window = globalThis;\n}\nglobalThis.window.location = globalThis.location;\n`,
   ).body;
   function _optionalChain(ops) {
     let lastAccessLHS = undefined;
@@ -256,16 +256,65 @@ var jsc = (function (meriyah, astring) {
       }
       throw 'unexpected structure';
     })();
+    // yt-dlp/ejs 40b7a7d ("Add prototype helper to setup"): keep calls to helpers that set
+    // up prototypes (newer players need them, e.g. addOnDisposeCallback).
+    const prototypeHelpers = findPrototypeHelpers(block.body);
     block.body = block.body.filter((node) => {
       if (node.type === 'ExpressionStatement') {
-        if (node.expression.type === 'AssignmentExpression') {
-          return true;
+        if (node.expression.type === 'CallExpression') {
+          const call = node.expression;
+          return prototypeHelpers.some((identifier) => matchesStructure(call.callee, identifier));
         }
-        return node.expression.type === 'Literal';
+        return (
+          node.expression.type === 'AssignmentExpression' ||
+          node.expression.type === 'Literal'
+        );
       }
       return true;
     });
     return block.body;
+  }
+  function findPrototypeHelpers(body) {
+    const result = [];
+    for (const node of body) {
+      if (
+        node.type !== 'ExpressionStatement' ||
+        node.expression.type !== 'AssignmentExpression' ||
+        node.expression.right.type !== 'FunctionExpression' ||
+        node.expression.left.type.endsWith('Pattern')
+      ) {
+        continue;
+      }
+      const func = node.expression.right;
+      const lines = (func.body && func.body.body) || [];
+      for (const line of lines) {
+        if (
+          line.type === 'ExpressionStatement' &&
+          line.expression.type === 'AssignmentExpression' &&
+          line.expression.left.type === 'MemberExpression' &&
+          line.expression.left.property.type === 'Identifier' &&
+          line.expression.left.property.name === 'prototype'
+        ) {
+          result.push(makePrototypeHelpersIdentifier(node.expression.left));
+          break;
+        }
+      }
+    }
+    return result;
+  }
+  function makePrototypeHelpersIdentifier(member) {
+    if (member.type === 'MemberExpression' && member.object.type !== 'Super') {
+      const object = makePrototypeHelpersIdentifier(member.object);
+      const property = makePrototypeHelpersIdentifier(member.property);
+      if (!object || !property) {
+        return null;
+      }
+      return { type: member.type, object, property };
+    }
+    if (member.type === 'Identifier') {
+      return { type: member.type, name: member.name };
+    }
+    return null;
   }
   function getSolutions(statements) {
     const found = { n: [], sig: [] };
