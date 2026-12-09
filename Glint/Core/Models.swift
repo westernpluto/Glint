@@ -14,6 +14,8 @@ struct VideoItem: Identifiable, Hashable, Codable {
     var isShort: Bool = false
     /// Signed in: how much of it YouTube says you've watched (0–100), from the resume bar.
     var watchedPercent: Double? = nil
+    /// On YouTube's history page: the token that removes it from the account's history.
+    var historyRemovalToken: String? = nil
 
     /// `duration` ("1:02:03") in seconds.
     var durationSeconds: Double? {

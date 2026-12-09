@@ -129,10 +129,29 @@ struct VideoMenu: View {
         if let url = URL(string: "https://youtu.be/\(video.id)") {
             ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
         }
-        if WatchHistory.shared.recent.contains(where: { $0.id == video.id }) {
+        if video.historyRemovalToken != nil || WatchHistory.shared.recent.contains(where: { $0.id == video.id }) {
             Divider()
-            Button(role: .destructive) { WatchHistory.shared.remove(video.id) } label: {
+            Button(role: .destructive) { removeFromHistory() } label: {
                 Label("Remove from history", systemImage: "eye.slash")
+            }
+        }
+    }
+
+    /// From the YouTube account's history when the item came from it, and from this iPhone's.
+    private func removeFromHistory() {
+        let history = WatchHistory.shared
+        history.remove(video.id)
+        guard let token = video.historyRemovalToken else {
+            player.flash("Removed from history")
+            return
+        }
+        history.hide(video.id)
+        Task {
+            do {
+                try await YouTubeService.shared.removeFromHistory(token: token)
+                player.flash("Removed from your YouTube history")
+            } catch {
+                player.flash("Couldn't remove it from your YouTube history")
             }
         }
     }

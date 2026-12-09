@@ -151,6 +151,10 @@ final class WatchHistory {
         persist(recent, recentKey)
     }
 
+    /// Removed from history in this session: hidden from lists still showing them.
+    private(set) var hidden: Set<String> = []
+    func hide(_ id: String) { hidden.insert(id) }
+
     func remove(_ id: String) {
         recent.removeAll { $0.id == id }
         points[id] = nil

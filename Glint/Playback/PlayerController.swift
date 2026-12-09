@@ -87,6 +87,8 @@ final class PlayerController {
     /// Pause at this time, or at the end of the current item when `sleepAtEnd`.
     var sleepAt: Date?
     var sleepAtEnd = false
+    /// The chapter list is open (shown from the root view, so hiding controls can't close it).
+    var showsChapters = false
     var repeatMode: RepeatMode = RepeatMode(rawValue: UserDefaults.standard.string(forKey: "repeatMode") ?? "") ?? .off {
         didSet {
             UserDefaults.standard.set(repeatMode.rawValue, forKey: "repeatMode")

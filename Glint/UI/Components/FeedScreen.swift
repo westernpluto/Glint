@@ -139,7 +139,11 @@ struct FeedScreen<Header: View>: View {
                 if !loaded && error == nil && items.isEmpty {
                     SkeletonFeed().padding(.top, 8)
                 }
-                FeedGrid(items: items)
+                // Minus what was just removed from history (the list itself isn't reloaded).
+                FeedGrid(items: items.filter { item in
+                    guard case .video(let v) = item else { return true }
+                    return !WatchHistory.shared.hidden.contains(v.id)
+                })
                     .padding(.top, 8)
                 if let token = continuation {
                     if moreFailed {

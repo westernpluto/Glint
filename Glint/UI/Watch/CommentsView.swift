@@ -272,7 +272,9 @@ struct CommentsPreview: View {
             NavigationStack {
                 ScrollView {
                     CommentsList(token: player.extras?.commentsToken).padding(16)
+                        .containerRelativeFrame(.horizontal)
                 }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .navigationTitle("Comments")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -321,8 +323,12 @@ struct CommentsPanel: View {
             ScrollView {
                 CommentsList(token: player.extras?.commentsToken)
                     .padding(16)
+                    // Exactly the panel's width: a long link or word can't make it wider and let
+                    // it slide sideways while scrolling.
+                    .containerRelativeFrame(.horizontal)
             }
             .scrollIndicators(.automatic)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         }
         .background(Color(uiColor: .systemBackground))
         .handlesSeekLinks()

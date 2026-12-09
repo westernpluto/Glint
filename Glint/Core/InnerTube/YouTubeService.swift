@@ -201,6 +201,14 @@ final class YouTubeService: @unchecked Sendable {
         return Parser.feed(json, hideShorts: hideShorts)
     }
 
+    /// Removes a video from the account's watch history (the history page's own action).
+    func removeFromHistory(token: String) async throws {
+        guard tube.isSignedIn else { throw InnerTubeError.notSignedIn }
+        let json = try await tube.call("feedback", body: ["feedbackTokens": [token], "isFeedbackTokenUnencrypted": false, "shouldMerge": false])
+        let ok = json["feedbackResponses"].array.contains { $0["isProcessed"].bool == true }
+        if !ok, json["feedbackResponses"].array.isEmpty == false { throw InnerTubeError.empty }
+    }
+
     func libraryPlaylists() async throws -> [PlaylistItem] {
         guard tube.isSignedIn else { throw InnerTubeError.notSignedIn }
         let json = try await tube.call("browse", body: ["browseId": "FEplaylist_aggregation"])

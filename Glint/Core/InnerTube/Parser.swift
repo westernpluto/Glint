@@ -106,7 +106,8 @@ enum Parser {
             published: r["publishedTimeText"].text,
             isLive: live,
             isShort: isShort,
-            watchedPercent: watched
+            watchedPercent: watched,
+            historyRemovalToken: historyRemovalToken(r)
         )
     }
 
@@ -176,8 +177,21 @@ enum Parser {
             views: viewsPart ?? (channelName == nil ? nil : secondRow.first),
             published: datePart ?? (channelName == nil ? nil : (secondRow.count > 1 ? secondRow[1] : nil)),
             isLive: live,
-            watchedPercent: r["contentImage"].first("thumbnailOverlayProgressBarViewModel")?["startPercent"].double
+            watchedPercent: r["contentImage"].first("thumbnailOverlayProgressBarViewModel")?["startPercent"].double,
+            historyRemovalToken: historyRemovalToken(r)
         ))
+    }
+
+    /// The "Remove from watch history" menu entry's feedback token (history page items only).
+    static func historyRemovalToken(_ r: JSON) -> String? {
+        for key in ["menuServiceItemRenderer", "listItemViewModel", "menuNavigationItemRenderer"] {
+            for item in r.findAll(key) {
+                let text = (item["text"].text ?? item["title"].text ?? "").lowercased()
+                guard text.contains("history") else { continue }
+                if let t = item.first("feedbackEndpoint")?["feedbackToken"].string { return t }
+            }
+        }
+        return nil
     }
 
     static func isViewsText(_ s: String) -> Bool {

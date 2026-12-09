@@ -238,6 +238,9 @@ struct PlayerOverlay: View {
     @State private var seekTotal = 0
     @State private var lastTap: TapRecord?
     @State private var flashTask: Task<Void, Never>?
+    /// Height of the timeline block at the bottom (chapter, scrubber, time row), so the skip /
+    /// highlight button sits above it instead of on the progress bar.
+    @State private var bottomBarHeight: CGFloat = 96
     /// Finger held on the video (after a short press): 2× until it lifts.
     @GestureState private var holding = false
 
@@ -333,7 +336,7 @@ struct PlayerOverlay: View {
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.trailing, 14)
-                    .padding(.bottom, visible ? 72 : 16)
+                    .padding(.bottom, visible ? bottomBarHeight + 8 : 16)   // clear of the timeline
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else if player.highlight != nil {
                     Button { player.jumpToHighlight() } label: {
@@ -345,7 +348,7 @@ struct PlayerOverlay: View {
                     .buttonStyle(.plain)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.trailing, 14)
-                    .padding(.bottom, visible ? 64 : 14)
+                    .padding(.bottom, visible ? bottomBarHeight + 8 : 14)
                 }
             }
             .animation(.snappy, value: player.notice)
@@ -471,6 +474,7 @@ struct PlayerOverlay: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.bottom, fullscreen ? 12 : 4)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
                 }
             }
             .foregroundStyle(.white)
@@ -556,12 +560,13 @@ struct ElapsedLabel: View {
 /// The chapter the playhead is in; tap for the full list.
 struct CurrentChapterButton: View {
     @Environment(PlayerController.self) private var player
-    @State private var showList = false
 
     var body: some View {
         let chapters = player.extras?.chapters ?? []
         if let current = chapters.last(where: { $0.start <= player.currentTime + 0.5 }) {
-            Button { showList = true } label: {
+            // The list is shown from the app root (`player.showsChapters`): attached here it
+            // closed by itself as soon as the controls auto-hid and took this button with them.
+            Button { player.showsChapters = true } label: {
                 HStack(spacing: 4) {
                     Text(current.title).lineLimit(1)
                     Image(systemName: "chevron.right").font(.caption2.weight(.bold))
@@ -574,20 +579,26 @@ struct CurrentChapterButton: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Chapter: \(current.title). Show chapters")
-            .sheet(isPresented: $showList) {
-                NavigationStack {
-                    ScrollView { ChapterList(chapters: chapters) { showList = false }.padding(16) }
-                        .navigationTitle("Chapters")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarPinnedTrailing) {
-                                Button("Done", systemImage: "checkmark") { showList = false }
-                            }
-                        }
-                }
-                .presentationDetents([.medium, .large])
-            }
         }
+    }
+}
+
+/// The chapter list sheet (presented from the root view).
+struct ChaptersSheet: View {
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        NavigationStack {
+            ScrollView { ChapterList(chapters: player.extras?.chapters ?? []) { player.showsChapters = false }.padding(16) }
+                .navigationTitle("Chapters")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarPinnedTrailing) {
+                        Button("Done", systemImage: "checkmark") { player.showsChapters = false }
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

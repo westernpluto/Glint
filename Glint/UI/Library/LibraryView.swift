@@ -15,12 +15,13 @@ struct LibraryView: View {
             LazyVStack(alignment: .leading, spacing: 28) {
                 if accounts.isSignedIn {
                     // From the YouTube account (same history and progress as everywhere else).
-                    let partly = youtubeHistory.filter { ($0.watchedPercent ?? 0) > 0 && ($0.watchedPercent ?? 0) < 97 }
+                    let shown = youtubeHistory.filter { !history.hidden.contains($0.id) }
+                    let partly = shown.filter { ($0.watchedPercent ?? 0) > 0 && ($0.watchedPercent ?? 0) < 97 }
                     if !partly.isEmpty {
                         ShelfRow(section: FeedSection(title: "Continue watching", items: partly))
                     }
-                    if !youtubeHistory.isEmpty {
-                        ShelfRow(section: FeedSection(title: "History", items: youtubeHistory))
+                    if !shown.isEmpty {
+                        ShelfRow(section: FeedSection(title: "History", items: shown))
                     }
                 } else {
                     // On this iPhone — works without an account.

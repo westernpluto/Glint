@@ -84,6 +84,9 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { player.showsPlaybackInfo }, set: { player.showsPlaybackInfo = $0 })) {
             PlaybackInfoView()
         }
+        .sheet(isPresented: Binding(get: { player.showsChapters }, set: { player.showsChapters = $0 })) {
+            ChaptersSheet()
+        }
         #if DEBUG
         .task { await ScreenshotDriver.run(section: section) }
         #endif

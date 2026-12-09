@@ -71,9 +71,16 @@ struct PlayerScreen: View {
         }
         .onChange(of: player.presentation) { _, p in if p != .expanded { drag = 0 } }
         .onAppear {
-            guard player.expandFromMini else { return }
+            // Minimizing always lands bottom-right: the mini player may have been dragged to
+            // another corner, but that only lasts while it's small (reset once the player has
+            // grown out of it).
+            let resetCorner = {
+                UserDefaults.standard.set(FloatingMiniPlayer.Corner.bottomTrailing.rawValue, forKey: FloatingMiniPlayer.cornerKey)
+            }
+            guard player.expandFromMini else { resetCorner(); return }
             player.expandFromMini = false
             withAnimation(.smooth(duration: 0.34)) { expanding = 0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { resetCorner() }
         }
     }
 
