@@ -215,7 +215,9 @@ final class StreamResolver: @unchecked Sendable {
         var refusals = 0, botChecks = 0
         var answeredWithoutLinks = false
         let accountSignedIn = tube.isSignedIn
-        let refusalsBefore = refusals
+        // Stream-protection refusals of the account's token so far (the resolver-wide count,
+        // not this loop's playability refusals: a client saying "not available" isn't one).
+        let protectionRefusalsBefore = self.refusals
         let anonymous = accountSignedIn && anonymousStreams
         // Whether the stream requests carry the account.
         let signedIn = accountSignedIn && !anonymous
@@ -321,7 +323,7 @@ final class StreamResolver: @unchecked Sendable {
             let built = await build(json, client: client, hints: hints)
             // Stream protection just refused the account's token (build still hands back the
             // 360p file): start over without the account.
-            if signedIn, refusals > refusalsBefore {
+            if signedIn, !skipPage, self.refusals > protectionRefusalsBefore {
                 do {
                     return try await resolveFresh(videoId: videoId, hints: hints, isRetry: isRetry, skipPage: true)
                 } catch {
