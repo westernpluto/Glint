@@ -123,10 +123,11 @@ final class StreamResolver: @unchecked Sendable {
         if changed { UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.anonymousKey) }
         trace?("\(reason): streaming without the account (history still syncs)")
     }
-    /// Page tokens didn't satisfy stream protection: don't try the page again this app session.
-    private var _pageOff = false
-    func stopUsingPage() { cacheLock.withLock { _pageOff = true } }
-    private var pageOff: Bool { cacheLock.withLock { _pageOff } }
+    /// Page tokens didn't satisfy stream protection: leave the page out for 10 minutes (it's
+    /// often the only path to HD, so never for the whole app session).
+    private var _pageOffUntil = Date.distantPast
+    func stopUsingPage() { cacheLock.withLock { _pageOffUntil = Date().addingTimeInterval(10 * 60) } }
+    private var pageOff: Bool { cacheLock.withLock { _pageOffUntil > Date() } }
     /// How many refusals so far (to tell whether one happened during a resolution).
     private var _refusals = 0
     private var refusals: Int { cacheLock.withLock { _refusals } }

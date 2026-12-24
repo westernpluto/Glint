@@ -734,14 +734,15 @@ final class PlayerController {
             return
         }
         sabrFailureTimes = sabrFailureTimes.filter { now.timeIntervalSince($0) < 20 } + [now]
-        // Signed in, segments that SABR never delivers (seen with songs): the streams fetched
-        // without the account are direct links on this network, so switch to them.
-        if text.contains("wasn't delivered"), InnerTube.shared.isSignedIn,
-           now.timeIntervalSince(lastSabrRescue) > 20 {
-            StreamResolver.shared.stopUsingPage()
-            StreamResolver.shared.useAnonymousStreams(because: "SABR isn't delivering this stream")
+        // Segments that don't arrive (mostly the connection dropping out): a fresh session the
+        // same way, from the same spot. Switching the signed-in page off or going account-free
+        // here used to leave only the 360p file after a minute of bad network.
+        if text.contains("wasn't delivered") || text.contains("timed out") || text.contains("connection"),
+           now.timeIntervalSince(lastSabrRescue) > 20, sabrRescues < 2 {
+            sabrRescues += 1
             lastSabrRescue = now
             sabrFailureTimes = []
+            note("SABR stopped delivering → fresh session from \(formatTime(currentTime))")
             refresh(at: currentTime)
             return
         }
