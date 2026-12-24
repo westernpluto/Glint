@@ -19,25 +19,71 @@ final class ImagePipeline: @unchecked Sendable {
 
     func cached(_ url: URL) -> UIImage? { cache.object(forKey: url as NSURL) }
 
+    /// Images only (thumbnails come in bursts while scrolling): their own connections, and a
+    /// request that hangs gives up soon so it can be retried.
+    private static let session: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 15
+        cfg.httpMaximumConnectionsPerHost = 8
+        cfg.requestCachePolicy = .returnCacheDataElseLoad
+        cfg.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 200 << 20)
+        return URLSession(configuration: cfg)
+    }()
+
     func image(_ url: URL) async -> UIImage? {
         if let hit = cached(url) { return hit }
         let task: Task<UIImage?, Never> = lock.withLock {
             if let running = inflight[url] { return running }
-            let t = Task.detached(priority: .utility) { () -> UIImage? in
-                guard let (data, resp) = try? await URLSession.shared.data(from: url),
-                      (resp as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true
-                else { return nil }
-                return ImagePipeline.decode(data)
-            }
+            let t = Task.detached(priority: .utility) { await ImagePipeline.fetch(url) }
             inflight[url] = t
             return t
         }
         let image = await task.value
-        lock.withLock { inflight[url] = nil }
+        lock.withLock { if inflight[url] == task { inflight[url] = nil } }
         if let image, let cg = image.cgImage {
             cache.setObject(image, forKey: url as NSURL, cost: cg.bytesPerRow * cg.height)
         }
         return image
+    }
+
+    private enum Outcome { case image(UIImage), missing, failed }
+
+    /// Up to three tries for network trouble or a busy server (not for a size that doesn't
+    /// exist); a YouTube thumbnail that's missing in this size falls back to the standard one.
+    private static func fetch(_ url: URL) async -> UIImage? {
+        for attempt in 0..<3 {
+            switch await load(url) {
+            case .image(let img): return img
+            case .missing:
+                for alt in alternatives(url) {
+                    if case .image(let img) = await load(alt) { return img }
+                }
+                return nil
+            case .failed:
+                if attempt < 2 { try? await Task.sleep(nanoseconds: attempt == 0 ? 400_000_000 : 1_200_000_000) }
+            }
+        }
+        return nil
+    }
+
+    private static func load(_ url: URL) async -> Outcome {
+        guard let (data, resp) = try? await session.data(from: url) else { return .failed }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 200
+        if code == 404 || code == 410 { return .missing }
+        guard (200..<300).contains(code) else { return .failed }
+        guard let img = decode(data) else { return .failed }
+        return .image(img)
+    }
+
+    /// Other sizes of the same YouTube thumbnail (hq720 / maxres / custom ones aren't always there).
+    private static func alternatives(_ url: URL) -> [URL] {
+        let s = url.absoluteString
+        guard url.host?.contains("ytimg.com") == true,
+              let r = s.range(of: "/vi(_webp)?/[^/]+/", options: .regularExpression) else { return [] }
+        let base = s[..<r.upperBound].replacingOccurrences(of: "/vi_webp/", with: "/vi/")
+        return ["hqdefault.jpg", "mqdefault.jpg"].compactMap { name in
+            s.hasSuffix(name) ? nil : URL(string: base + name)
+        }
     }
 
     private static func decode(_ data: Data) -> UIImage? {
@@ -78,11 +124,20 @@ struct RemoteImage: View {
         .animation(.easeOut(duration: 0.2), value: image != nil)
         .task(id: url) {
             guard let url, ImagePipeline.shared.cached(url) == nil else { return }
-            var img = await ImagePipeline.shared.image(url)
-            if img == nil, let fallback { img = await ImagePipeline.shared.image(fallback) }
-            guard !Task.isCancelled else { return }
-            loaded = img
-            loadedURL = url
+            // Still blank after the pipeline's own retries (offline for a moment): try again
+            // while the card stays on screen instead of leaving it empty.
+            for pause in [UInt64(0), 4, 10] {
+                if pause > 0 { try? await Task.sleep(nanoseconds: pause * 1_000_000_000) }
+                guard !Task.isCancelled else { return }
+                var img = await ImagePipeline.shared.image(url)
+                if img == nil, let fallback { img = await ImagePipeline.shared.image(fallback) }
+                guard !Task.isCancelled else { return }
+                if let img {
+                    loaded = img
+                    loadedURL = url
+                    return
+                }
+            }
         }
     }
 }
